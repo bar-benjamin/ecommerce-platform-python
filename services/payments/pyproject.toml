@@ -1,0 +1,12 @@
+[project]
+name = "payments"
+version = "1.0.0"
+requires-python = ">=3.13"
+dependencies = ["shop-common"]
+
+[tool.uv.sources]
+shop-common = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

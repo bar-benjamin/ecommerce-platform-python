@@ -1,0 +1,56 @@
+[project]
+name = "ecommerce-platform"
+version = "1.0.0"
+description = "Event-driven e-commerce backend"
+requires-python = ">=3.13"
+
+[tool.uv.workspace]
+members = ["libs/*", "services/*"]
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+dev = [
+    "catalog",
+    "identity",
+    "notifications",
+    "ordering",
+    "payments",
+    "shop-common",
+    "asyncpg-stubs>=0.30",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[tool.uv.sources]
+shop-common = { workspace = true }
+identity = { workspace = true }
+catalog = { workspace = true }
+ordering = { workspace = true }
+payments = { workspace = true }
+notifications = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["libs/*", "services/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "S", "RUF", "PT"]
+ignore = ["S101", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106", "S603", "S607", "S608", "ASYNC109", "ASYNC221"]
+"scripts/*" = ["T201"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

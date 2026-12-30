@@ -1,0 +1,19 @@
+[project]
+name = "shop-common"
+version = "1.0.0"
+description = "Plumbing shared by the services. No business rules live here."
+requires-python = ">=3.13"
+dependencies = [
+    "aio-pika>=9.5",
+    "asyncpg>=0.30",
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.6",
+    "pyjwt[crypto]>=2.10",
+    "uvicorn>=0.32",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
