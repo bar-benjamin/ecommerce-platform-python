@@ -1,0 +1,1168 @@
+openapi: 3.1.0
+info:
+  title: E-Commerce Platform API
+  version: 1.0.0
+  description: Five services behind one gateway. Prices are integer cents. Checkout answers 202 at once,
+    so poll the order until it is `PAID` or `REJECTED`.
+servers:
+- url: http://localhost:8080
+  description: Local (through Traefik)
+tags:
+- name: Auth
+  description: Accounts and tokens
+- name: Products
+  description: Catalog and stock
+- name: Cart
+  description: What the shopper wants to buy
+- name: Orders
+  description: Checkout, order status and cancelling
+- name: Payments
+  description: Charges and refunds
+- name: Notifications
+  description: Emails about orders
+paths:
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Create an account
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '429':
+          $ref: '#/components/responses/Error429'
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Auth
+      summary: Log in and get a token pair
+      operationId: log_in
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '429':
+          $ref: '#/components/responses/Error429'
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - Auth
+      summary: Swap a refresh token for a new pair
+      operationId: refresh
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+        required: true
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: End the session
+      operationId: log_out
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+        required: true
+      responses:
+        '204':
+          description: Done
+        '422':
+          $ref: '#/components/responses/Error422'
+  /api/v1/auth/me:
+    get:
+      tags:
+      - Auth
+      summary: Show the signed-in user
+      operationId: me
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Error401'
+      security:
+      - accessToken: []
+  /api/v1/products:
+    get:
+      tags:
+      - Products
+      summary: Search products, newest first
+      operationId: search
+      parameters:
+      - name: category
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^[a-z][a-z0-9-]{0,49}$
+          - type: 'null'
+          title: Category
+      - name: min_price_cents
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 100000000
+            minimum: 0
+          - type: 'null'
+          title: Min Price Cents
+      - name: max_price_cents
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 100000000
+            minimum: 0
+          - type: 'null'
+          title: Max Price Cents
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-f]{24}$
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPage'
+        '422':
+          $ref: '#/components/responses/Error422'
+    post:
+      tags:
+      - Products
+      summary: Add a product (admin)
+      operationId: create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '201':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+      security:
+      - accessToken: []
+  /api/v1/products/{product_id}:
+    get:
+      tags:
+      - Products
+      summary: Get one product
+      operationId: get
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Product Id
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '404':
+          $ref: '#/components/responses/Error404'
+    patch:
+      tags:
+      - Products
+      summary: Change a product (admin)
+      operationId: update
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Product Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+      security:
+      - accessToken: []
+    delete:
+      tags:
+      - Products
+      summary: Delete a product (admin)
+      operationId: delete
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Product Id
+      responses:
+        '204':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+      security:
+      - accessToken: []
+  /api/v1/products/{product_id}/stock:
+    get:
+      tags:
+      - Products
+      summary: Get the current stock
+      operationId: get_stock
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Product Id
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockLevel'
+        '404':
+          $ref: '#/components/responses/Error404'
+  /api/v1/products/{product_id}/stock-adjustments:
+    post:
+      tags:
+      - Products
+      summary: Add or remove stock (admin)
+      operationId: adjust_stock
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Product Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustStockRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockLevel'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+      security:
+      - accessToken: []
+  /api/v1/cart:
+    get:
+      tags:
+      - Cart
+      summary: Show the cart
+      operationId: get_cart
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Error401'
+      security:
+      - accessToken: []
+  /api/v1/cart/items/{product_id}:
+    put:
+      tags:
+      - Cart
+      summary: Set the quantity of a product
+      operationId: set_cart_item
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          title: Product Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetCartItemRequest'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '503':
+          $ref: '#/components/responses/Error503'
+      security:
+      - accessToken: []
+    delete:
+      tags:
+      - Cart
+      summary: Remove a product from the cart
+      operationId: remove_cart_item
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{24}$
+          title: Product Id
+      responses:
+        '204':
+          description: Done
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+      security:
+      - accessToken: []
+  /api/v1/orders:
+    post:
+      tags:
+      - Orders
+      summary: Check out the cart
+      operationId: check_out
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Idempotency-Key
+        description: A new UUID per checkout. Repeating a key returns the first order.
+      responses:
+        '202':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '409':
+          $ref: '#/components/responses/Error409'
+      security:
+      - accessToken: []
+    get:
+      tags:
+      - Orders
+      summary: List your orders, newest first
+      operationId: list_orders
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+      security:
+      - accessToken: []
+  /api/v1/orders/{order_id}:
+    get:
+      tags:
+      - Orders
+      summary: Get one order
+      operationId: get_order
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+      security:
+      - accessToken: []
+  /api/v1/orders/{order_id}/cancel:
+    post:
+      tags:
+      - Orders
+      summary: Cancel a paid order
+      operationId: cancel_order
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '202':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+      security:
+      - accessToken: []
+  /api/v1/payments/{order_id}:
+    get:
+      tags:
+      - Payments
+      summary: Get the payment of an order
+      operationId: get_payment
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Order Id
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+      security:
+      - accessToken: []
+  /api/v1/notifications:
+    get:
+      tags:
+      - Notifications
+      summary: List the emails you were sent
+      operationId: list_notifications
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+                title: Response List Notifications Api V1 Notifications Get
+        '422':
+          $ref: '#/components/responses/Error422'
+        '401':
+          $ref: '#/components/responses/Error401'
+      security:
+      - accessToken: []
+components:
+  schemas:
+    LoginRequest:
+      properties:
+        email:
+          type: string
+          format: email
+          title: Email
+        password:
+          type: string
+          maxLength: 128
+          title: Password
+      type: object
+      required:
+      - email
+      - password
+      title: LoginRequest
+    RefreshRequest:
+      properties:
+        refresh_token:
+          type: string
+          maxLength: 128
+          title: Refresh Token
+      type: object
+      required:
+      - refresh_token
+      title: RefreshRequest
+    RegisterRequest:
+      properties:
+        email:
+          type: string
+          format: email
+          title: Email
+        password:
+          type: string
+          maxLength: 128
+          minLength: 12
+          title: Password
+      type: object
+      required:
+      - email
+      - password
+      title: RegisterRequest
+    Role:
+      type: string
+      enum:
+      - shopper
+      - admin
+      title: Role
+    TokenResponse:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        refresh_token:
+          type: string
+          title: Refresh Token
+        token_type:
+          type: string
+          const: bearer
+          title: Token Type
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - expires_in
+      title: TokenResponse
+    UserResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        email:
+          type: string
+          title: Email
+        role:
+          $ref: '#/components/schemas/Role'
+      type: object
+      required:
+      - id
+      - email
+      - role
+      title: UserResponse
+    AdjustStockRequest:
+      properties:
+        delta:
+          type: integer
+          maximum: 1000000.0
+          minimum: -1000000.0
+          title: Delta
+          description: Units to add. Negative removes.
+      type: object
+      required:
+      - delta
+      title: AdjustStockRequest
+    Attributes:
+      patternProperties:
+        ^[a-z][a-z0-9_]{0,39}$:
+          anyOf:
+          - type: string
+          - type: integer
+          - type: number
+          - type: boolean
+      type: object
+      maxProperties: 50
+    CreateProductRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        description:
+          type: string
+          maxLength: 5000
+          title: Description
+          default: ''
+        category:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,49}$
+          title: Category
+        price_cents:
+          type: integer
+          maximum: 100000000.0
+          minimum: 0.0
+          title: Price Cents
+        attributes:
+          $ref: '#/components/schemas/Attributes'
+        stock:
+          type: integer
+          maximum: 1000000.0
+          minimum: 0.0
+          title: Stock
+          default: 0
+      type: object
+      required:
+      - name
+      - category
+      - price_cents
+      title: CreateProductRequest
+    Product:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        description:
+          type: string
+          maxLength: 5000
+          title: Description
+          default: ''
+        category:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,49}$
+          title: Category
+        price_cents:
+          type: integer
+          maximum: 100000000.0
+          minimum: 0.0
+          title: Price Cents
+        attributes:
+          $ref: '#/components/schemas/Attributes'
+        id:
+          type: string
+          title: Id
+        currency:
+          type: string
+          title: Currency
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - name
+      - category
+      - price_cents
+      - id
+      - currency
+      - updated_at
+      title: Product
+    ProductPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Product'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: ProductPage
+    StockLevel:
+      properties:
+        product_id:
+          type: string
+          title: Product Id
+        stock:
+          type: integer
+          title: Stock
+      type: object
+      required:
+      - product_id
+      - stock
+      title: StockLevel
+    UpdateProductRequest:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 200
+            minLength: 1
+          - type: 'null'
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 5000
+          - type: 'null'
+          title: Description
+        category:
+          anyOf:
+          - type: string
+            pattern: ^[a-z][a-z0-9-]{0,49}$
+          - type: 'null'
+          title: Category
+        price_cents:
+          anyOf:
+          - type: integer
+            maximum: 100000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Price Cents
+        attributes:
+          anyOf:
+          - $ref: '#/components/schemas/Attributes'
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      title: UpdateProductRequest
+    Cart:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Line'
+          type: array
+          title: Items
+        total_cents:
+          type: integer
+          title: Total Cents
+          readOnly: true
+      type: object
+      required:
+      - items
+      - total_cents
+      title: Cart
+    Line:
+      properties:
+        product_id:
+          type: string
+          title: Product Id
+        name:
+          type: string
+          title: Name
+        unit_price_cents:
+          type: integer
+          title: Unit Price Cents
+        currency:
+          type: string
+          title: Currency
+        quantity:
+          type: integer
+          title: Quantity
+        subtotal_cents:
+          type: integer
+          title: Subtotal Cents
+          readOnly: true
+      type: object
+      required:
+      - product_id
+      - name
+      - unit_price_cents
+      - currency
+      - quantity
+      - subtotal_cents
+      title: Line
+      description: A product with the name and price the shopper saw when adding it.
+    Order:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        status_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status Reason
+        total_cents:
+          type: integer
+          title: Total Cents
+        currency:
+          type: string
+          title: Currency
+        lines:
+          items:
+            $ref: '#/components/schemas/Line'
+          type: array
+          title: Lines
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - status
+      - status_reason
+      - total_cents
+      - currency
+      - lines
+      - created_at
+      title: Order
+    OrderPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Order'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      - next_cursor
+      title: OrderPage
+    OrderStatus:
+      type: string
+      enum:
+      - PENDING
+      - AWAITING_PAYMENT
+      - PAID
+      - REJECTED
+      - CANCELLING
+      - CANCELLED
+      title: OrderStatus
+    SetCartItemRequest:
+      properties:
+        quantity:
+          type: integer
+          maximum: 1000.0
+          minimum: 1.0
+          title: Quantity
+      type: object
+      required:
+      - quantity
+      title: SetCartItemRequest
+    Payment:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        order_id:
+          type: string
+          format: uuid
+          title: Order Id
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        amount_cents:
+          type: integer
+          title: Amount Cents
+        currency:
+          type: string
+          title: Currency
+        provider_reference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provider Reference
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - order_id
+      - status
+      - amount_cents
+      - currency
+      - provider_reference
+      - created_at
+      title: Payment
+    PaymentStatus:
+      type: string
+      enum:
+      - PENDING
+      - SUCCEEDED
+      - REFUNDED
+      title: PaymentStatus
+    Notification:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        order_id:
+          type: string
+          format: uuid
+          title: Order Id
+        subject:
+          type: string
+          title: Subject
+        body:
+          type: string
+          title: Body
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        sent_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Sent At
+      type: object
+      required:
+      - id
+      - order_id
+      - subject
+      - body
+      - created_at
+      - sent_at
+      title: Notification
+    Problem:
+      type: object
+      title: Problem
+      required:
+      - title
+      - status
+      properties:
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  responses:
+    Error401:
+      description: The token, or the login, is missing or wrong
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error403:
+      description: Your role does not allow this
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error404:
+      description: Not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error409:
+      description: The current state does not allow this
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error429:
+      description: Too many attempts
+      content:
+        text/plain:
+          schema:
+            type: string
+    Error503:
+      description: The catalog is not answering
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error422:
+      description: The request is not valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/HTTPValidationError'
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
